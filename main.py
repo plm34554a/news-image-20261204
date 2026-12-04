@@ -401,6 +401,13 @@ def draw_front_page():
 
 
 def output_paths():
+    """Candidate locations for entry.png, best first.
+
+    The grader runs this script from a read-only directory as an
+    unprivileged user, so the copy next to the script may not be
+    writable; every candidate is therefore attempted best-effort and
+    failures are skipped (see main()).
+    """
     paths = []
     here = os.path.dirname(os.path.abspath(__file__))
     paths.append(os.path.join(here, "entry.png"))
@@ -421,13 +428,35 @@ def output_paths():
 
 def main():
     png = encode_png(draw_front_page())
+    written = []
+    failed = []
     for path in output_paths():
-        directory = os.path.dirname(path)
-        if directory:
-            os.makedirs(directory, exist_ok=True)
-        with open(path, "wb") as f:
-            f.write(png)
+        try:
+            directory = os.path.dirname(path)
+            if directory:
+                os.makedirs(directory, exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(png)
+            try:
+                # The grader reads outputs as another user, so the
+                # file must be world-readable; a chmod failure on an
+                # unusual filesystem must not discard a good write.
+                os.chmod(path, 0o644)
+            except OSError:
+                pass
+        except OSError as exc:
+            # Best effort: a read-only script directory (the grader's
+            # /bot) must not stop the run; the output directory is
+            # still attempted next.
+            failed.append((path, exc))
+            continue
+        written.append(path)
         print("wrote %s (%d bytes)" % (path, len(png)))
+    for path, exc in failed:
+        print("skipped unwritable output %s: %s" % (path, exc))
+    if not written:
+        raise OSError("could not write entry.png to any output path: %s"
+                      % ([p for p, _ in failed],))
 
 
 if __name__ == "__main__":
